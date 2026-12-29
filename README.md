@@ -5,4 +5,4 @@ Interactive learning samples by Bandy Nuon — instructional design portfolio pi
 
 Training people remember. Results leaders can measure.
 
-Portfolio: https://sites.google.com/view/bandy-nuon-portfolio/home
+Portfolio: [Bandy Nuon Portfolio] (https://sites.google.com/view/bandy-nuon-portfolio/home)
