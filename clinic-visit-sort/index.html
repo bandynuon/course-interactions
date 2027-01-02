@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinic Visit: Wear It, Bring It, or Leave It Home?</title>
+<style>
+:root{color-scheme:light;--bg:#f2f9fd;--card:#fff;--ink:#0b2233;--sky:#7ecbf2;--deep:#075985;--line:#3d6a85;--ok:#dcfce7;--no:#ffe4e6}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#071722;--card:#0f2637;--ink:#f2f9fd;--sky:#075985;--deep:#9bdcff;--line:#7fa9c2;--ok:#14432a;--no:#5a1d29}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.15rem/1.45 system-ui,sans-serif}
+header{background:var(--sky);padding:1rem}
+main,header div,footer{max-width:62rem;margin:auto}
+main{padding:1rem}
+h1{font-size:clamp(1.5rem,4vw,2.1rem);margin:0 0 .25rem}
+header p{margin:0}
+.stats{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;justify-content:space-between;font-weight:700;font-size:1.3rem}
+progress{width:100%;height:1.1rem;accent-color:#0284c7;margin:.5rem 0}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:.6rem;padding:.6rem .9rem;cursor:pointer}
+button:focus-visible{outline:4px solid #f59e0b;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+.primary{background:#075985;color:#fff;border-color:#075985}
+#feedback{min-height:4.5rem;border:2px solid var(--line);border-left-width:.6rem;border-radius:.6rem;background:var(--card);padding:.7rem 1rem;margin:.75rem 0;position:sticky;top:0;z-index:2}
+#feedback.ok{background:var(--ok)}#feedback.no{background:var(--no)}
+#tray{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.6rem;margin-bottom:1rem}
+#tray button{text-align:left;touch-action:manipulation}
+#tray button[aria-pressed="true"]{border-color:var(--deep);box-shadow:0 0 0 4px var(--deep)}
+.buckets{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.75rem}
+.bucket{border:3px dashed var(--line);border-radius:1rem;padding:.75rem;min-height:11rem;background:var(--card)}
+.bucket.over{border-style:solid;border-color:var(--deep);background:var(--bg)}
+.bucket>button{width:100%;font-size:1.3rem}
+ul{list-style:none;padding:0;margin:.6rem 0 0}
+li{border-radius:.5rem;padding:.35rem .5rem;margin-top:.35rem;background:var(--ok)}
+li.no{background:var(--no)}
+#done{border:3px solid var(--deep);border-radius:1rem;padding:1rem;background:var(--card);margin-bottom:1rem}
+footer{font-size:.85rem;text-align:center;padding:1rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Clinic Visit: Wear It, Bring It, or Leave It Home?</h1>
+<p>Sort 12 items in one minute. Drag a card to a bucket, or select a card and then a bucket. Keyboard: Tab and Enter to select, then press 1, 2 or 3.</p>
+</div></header>
+<main>
+<div class="stats">
+  <span id="score">Score: 0 / 12</span>
+  <span id="timer" role="timer">⏱️ 1:00</span>
+  <span><button id="start" class="primary">Start</button> <button id="restart">Restart</button></span>
+</div>
+<progress id="bar" max="12" value="0" aria-label="Cards placed"></progress>
+<div id="feedback" role="status" aria-live="polite"></div>
+<section id="done" tabindex="-1" hidden></section>
+<div id="tray" aria-label="Item cards"></div>
+<div class="buckets" id="buckets"></div>
+</main>
+<footer>Designed by Bandy Nuon, Learning Architect / Instructional Designer. Built with Claude assistance.</footer>
+<script>
+const CATS=[["👕","Wear"],["🎒","Bring"],["🏠","Leave at Home"]];
+const ITEMS=[
+["👕","Loose short-sleeve shirt",0,"it gives easy access to your arm for blood pressure checks or shots."],
+["👟","Comfortable walking shoes",0,"they help you walk safely and are easy to take off if needed."],
+["🧥","Layers you can remove",0,"you can stay warm and still uncover an area for the exam."],
+["👖","Pants that roll up easily",0,"the care team can check your knees, legs or ankles quickly."],
+["🪪","Photo ID",1,"the clinic uses it to confirm who you are."],
+["💳","Insurance card",1,"it helps the front desk bill your visit correctly."],
+["💊","Medication list",1,"your care team can check for unsafe combinations."],
+["📋","Appointment paperwork",1,"completed forms save time and share important details."],
+["🌸","Strong perfume or cologne",2,"scents can trigger breathing problems or headaches in others."],
+["💍","Valuable jewelry",2,"it can get lost if you need to remove it."],
+["💵","A large amount of cash",2,"it could be lost or stolen, and you usually don't need it."],
+["🧤","Tight long sleeves that won't roll up",2,"they block access to your arm."]
+];
+const $=id=>document.getElementById(id);
+let score,placed,selected,left,tick=null,running=false,deadline;
+
+CATS.forEach(([icon,name],i)=>{
+  const d=document.createElement("div");
+  d.className="bucket";
+  d.innerHTML=`<button>${i+1}. ${icon} ${name}</button><ul aria-label="${name} items"></ul>`;
+  d.onclick=()=>{if(selected)place(selected,i)};
+  d.ondragover=e=>{if(running){e.preventDefault();d.classList.add("over")}};
+  d.ondragleave=()=>d.classList.remove("over");
+  d.ondrop=e=>{e.preventDefault();d.classList.remove("over");
+    const c=$("tray").querySelector(`[data-id="${e.dataTransfer.getData("text/plain")}"]`);
+    if(c)place(c,i)};
+  $("buckets").append(d);
+});
+
+function say(text,cls=""){$("feedback").textContent=text;$("feedback").className=cls}
+function clock(){$("timer").textContent=`⏱️ ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`}
+function select(card){
+  if(!running)return;
+  $("tray").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===card));
+  selected=card;
+  say(`Selected: ${ITEMS[card.dataset.id][1]}. Now choose a bucket (1, 2 or 3).`);
+}
+function reset(){
+  clearInterval(tick);running=false;score=placed=0;selected=null;left=60;clock();
+  $("score").textContent="Score: 0 / 12";$("bar").value=0;$("done").hidden=true;
+  $("start").disabled=false;
+  document.querySelectorAll("ul").forEach(u=>u.innerHTML="");
+  $("tray").innerHTML="";
+  const order=ITEMS.map((_,i)=>i);
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  order.forEach(i=>{
+    const b=document.createElement("button");
+    b.textContent=`${ITEMS[i][0]} ${ITEMS[i][1]}`;
+    b.dataset.id=i;b.disabled=true;b.draggable=true;b.setAttribute("aria-pressed","false");
+    b.onclick=()=>select(b);
+    b.ondragstart=e=>e.dataTransfer.setData("text/plain",i);
+    $("tray").append(b);
+  });
+  say("Press Start when you are ready. You have one minute.");
+}
+function start(){
+  running=true;$("start").disabled=true;
+  $("tray").querySelectorAll("button").forEach(b=>b.disabled=false);
+  deadline=Date.now()+60000;
+  tick=setInterval(()=>{
+    left=Math.max(0,Math.ceil((deadline-Date.now())/1000));clock();
+    if(!left)finish();
+  },200);
+  say("Go! Place each card in a bucket.");
+  $("tray").firstChild.focus();
+}
+function place(card,cat){
+  if(!running)return;
+  const [icon,name,right,why]=ITEMS[card.dataset.id],ok=cat===right;
+  if(ok)score++;
+  placed++;
+  const li=document.createElement("li");
+  li.className=ok?"":"no";
+  li.textContent=`${ok?"✅":"↪️"} ${icon} ${name}`;
+  document.querySelectorAll("ul")[right].append(li);
+  card.remove();selected=null;
+  $("score").textContent=`Score: ${score} / 12`;$("bar").value=placed;
+  say(`${ok?"Great job!":"Good try!"} ${name} goes in "${CATS[right][1]}" because ${why}`,ok?"ok":"no");
+  if(placed===12)finish();else $("tray").firstChild.focus({preventScroll:true});
+}
+function finish(){
+  clearInterval(tick);running=false;
+  $("tray").querySelectorAll("button").forEach(b=>b.disabled=true);
+  const all=placed===12;
+  $("done").innerHTML=`<h2>${all?"🎉 All 12 sorted!":"⏰ Time's up!"}</h2><p>You scored ${score} out of 12${all?"":` and placed ${placed} cards`}. ${score===12?"You are ready for your visit!":"Press Restart to practice again."}</p><p>Your clinic may have its own instructions, so check before your visit.</p>`;
+  $("done").hidden=false;$("done").focus();
+}
+$("start").onclick=start;
+$("restart").onclick=reset;
+document.addEventListener("keydown",e=>{
+  if(selected&&["1","2","3"].includes(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey)place(selected,+e.key-1);
+});
+reset();
+</script>
+</body>
+</html>
